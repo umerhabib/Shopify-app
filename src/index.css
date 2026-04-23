@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  --color-primary: #008060;
+  --color-surface: #FFFFFF;
+  --color-background: #F1F2F4;
+  --color-ink: #202223;
+  --color-ink-light: #6D7175;
+  --color-border: #E1E3E5;
+  --color-border-accent: #8C9196;
+}
+
+@layer base {
+  body {
+    @apply bg-background text-ink font-sans;
+  }
+}

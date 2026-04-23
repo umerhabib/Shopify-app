@@ -1,0 +1,90 @@
+{
+  "entities": {
+    "OrderItem": {
+      "title": "OrderItem",
+      "description": "An item within a Shopify order",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "quantity": { "type": "number" },
+        "price": { "type": "string" },
+        "image": { "type": "string" }
+      },
+      "required": ["title", "quantity", "price", "image"]
+    },
+    "ShippingAddress": {
+      "title": "ShippingAddress",
+      "description": "Shipping address details",
+      "type": "object",
+      "properties": {
+        "address1": { "type": "string" },
+        "city": { "type": "string" },
+        "province": { "type": "string" },
+        "country": { "type": "string" },
+        "zip": { "type": "string" }
+      },
+      "required": ["address1", "city", "province", "country", "zip"]
+    },
+    "ShopifyOrder": {
+      "title": "ShopifyOrder",
+      "description": "Shopify order data",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "status": { "type": "string", "enum": ["fulfilled", "unfulfilled", "partially_fulfilled", "restocked", "voided"] },
+        "fulfillment_status": { "type": "string" },
+        "display_financial_status": { "type": "string" },
+        "total_price": { "type": "string" },
+        "currency_code": { "type": "string" },
+        "line_items": { "type": "array", "items": { "$ref": "#/entities/OrderItem" } },
+        "shipping_address": { "$ref": "#/entities/ShippingAddress" },
+        "tracking_url": { "type": "string" },
+        "tracking_number": { "type": "string" },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "status", "total_price", "currency_code", "line_items", "shipping_address", "created_at", "updated_at"]
+    },
+    "AnalyticEvent": {
+      "title": "AnalyticEvent",
+      "description": "An analytic event tracked in the application",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "params": { "type": "object" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "params", "timestamp"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": "ShopifyOrder",
+      "description": "Collection of synced Shopify orders"
+    },
+    "/analytics/{eventId}": {
+      "schema": "AnalyticEvent",
+      "description": "Collection of analytic events"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Collection of user profiles"
+    }
+  }
+}

@@ -1,0 +1,134 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOrderEmailOwner(email) {
+      return isSignedIn() && request.auth.token.email == email;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidOrderItem(item) {
+      return item.title is string && item.title.size() <= 256
+          && item.quantity is number && item.quantity >= 0
+          && item.price is string && item.price.size() <= 64
+          && item.image is string && item.image.size() <= 1024;
+    }
+
+    function isValidShippingAddress(addr) {
+      return addr.address1 is string && addr.address1.size() <= 256
+          && addr.city is string && addr.city.size() <= 128
+          && addr.province is string && addr.province.size() <= 128
+          && addr.country is string && addr.country.size() <= 128
+          && addr.zip is string && addr.zip.size() <= 32;
+    }
+
+    function isValidShopifyOrder(data) {
+      return data.id is string && data.id.size() <= 256
+          && data.name is string && data.name.size() <= 128
+          && data.email is string && data.email.size() <= 256
+          && data.status in ['fulfilled', 'unfulfilled', 'partially_fulfilled', 'restocked', 'voided']
+          && data.total_price is string && data.total_price.size() <= 64
+          && data.currency_code is string && data.currency_code.size() <= 8
+          && data.line_items is list && data.line_items.size() <= 100
+          && isValidShippingAddress(data.shipping_address)
+          && data.created_at is string && data.created_at.size() <= 64
+          && data.updated_at is string && data.updated_at.size() <= 64
+          && (data.get('tracking_url', '') is string && data.get('tracking_url', '').size() <= 1024)
+          && (data.get('tracking_number', '') is string && data.get('tracking_number', '').size() <= 128)
+          && data.keys().hasAll(['id', 'name', 'email', 'status', 'total_price', 'currency_code', 'line_items', 'shipping_address', 'created_at', 'updated_at']);
+    }
+
+    function isValidAnalyticEvent(data) {
+      return data.eventType is string && data.eventType.size() <= 128
+          && data.params is map && data.params.size() <= 50
+          && data.timestamp == request.time
+          && (data.get('userId', '') is string && data.get('userId', '').size() <= 128);
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid == request.auth.uid
+          && data.email == request.auth.token.email
+          && data.createdAt == request.time
+          && (data.get('preferredLanguage', 'en') in ['en', 'fr', 'es']);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isEmailVerified() && isValidUserProfile(incoming()) && incoming().keys().size() <= 5;
+      allow update: if isOwner(userId) && isEmailVerified() && isValidUserProfile(incoming())
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['preferredLanguage']);
+      allow delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      // Users can only read their own orders by email
+      // list is restricted to protect PII
+      allow get: if isAdmin() || isOrderEmailOwner(resource.data.email);
+      allow list: if isAdmin() || (isEmailVerified() && resource.data.email == request.auth.token.email);
+      
+      // Tracking portal writes the whole order after fetching from proxy
+      allow create: if (isOrderEmailOwner(incoming().email) && isEmailVerified() || isAdmin()) 
+                    && isValidShopifyOrder(incoming())
+                    && incoming().lastSyncedAt == request.time;
+      
+      allow update: if (isOrderEmailOwner(existing().email) && isEmailVerified() || isAdmin())
+                    && isValidShopifyOrder(incoming())
+                    && incoming().lastSyncedAt == request.time
+                    && incoming().id == existing().id
+                    && incoming().email == existing().email;
+      
+      allow delete: if isAdmin();
+    }
+
+    match /analytics/{eventId} {
+      // Users can only create events, not read them (Merchant only)
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn() && isValidAnalyticEvent(incoming());
+      // Analytics are immutable once sent
+      allow update, delete: if isAdmin();
+    }
+
+    // Admin collection for RBAC
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Managed via Firebase Console
+    }
+  }
+}
